@@ -1,0 +1,70 @@
+Lab 4 - Exercise 1
+Student ID: IT24101516
+
+Aim and approach
+The midpoint rule estimates pi by adding 4/(1+x*x) over equally spaced points, then multiplying by the interval width. I used 1,000,000 intervals and tested serial, unsynchronized, critical and atomic updates.
+The unsynchronized mode recreates the shared-sum race from the earlier exercise. The original Lab 3 source was not present in the supplied Lab 3 folder, so this is a comparable baseline rather than a timing of that exact earlier file.
+With a shared sum, two threads can read the same old value and overwrite each other's updates. A critical section admits one thread at a time. The atomic update protects this one addition without needing a general critical region. Both fixes produced pi close to 3.141592653589793; the check allows an absolute difference below 1e-9 from the serial midpoint result.
+
+What the timings show
+Both corrected methods gave the right result at all tested thread counts. They still synchronize once per interval, so the extra work can outweigh the benefit of multiple threads. A fast result from the race version is not a valid speedup if it loses updates. Some race runs on the one-CPU EC2 host happened to give the right answer; that does not make the code safe. Floating-point addition can also differ slightly when the update order changes.
+
+How to run
+gcc -std=c11 -O2 -Wall -Wextra -fopenmp Exercise01.c -lm -o ex01
+export OMP_NUM_THREADS=4
+export OMP_DYNAMIC=FALSE OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=0 OMP_PROC_BIND=FALSE
+./ex01 serial
+./ex01 race
+./ex01 critical
+./ex01 atomic
+Repeat the three parallel modes with OMP_NUM_THREADS=1,2,4,8,16.
+
+Test setup
+Measurements were taken on 22 October 2026 in two Linux environments:
+- EC2: Amazon Linux 2023, GCC 11.5.0, one Intel Xeon E5-2686 v4 CPU available (one core, one hardware thread).
+- Ubuntu: local Ubuntu 24.04 under WSL2, GCC 13.3.0, 16 logical CPUs available on an Intel Core i7-13620H. WSL reports eight virtual cores with two threads each; this is the guest topology.
+The second environment is local Linux, not a second EC2 configuration. A larger EC2 instance was not available, so that exact part of the lab was not measured.
+
+All programs were compiled with -std=c11 -O2 -Wall -Wextra -fopenmp and linked with -lm. OMP_DYNAMIC=FALSE, OMP_PROC_BIND=FALSE, OMP_WAIT_POLICY=PASSIVE and GOMP_SPINCOUNT=0 were used on both hosts. Passive waiting avoids wasting the only EC2 CPU on waiting threads. Thread counts above the available logical CPUs are oversubscribed.
+Times use omp_get_wtime() and are in seconds. The lab sheet calls them milliseconds, but the function returns seconds. Result printing and the reference calculation are outside the timed section. Timings include starting the OpenMP team and its synchronization.
+
+Measured results
+Exercises 1-3 use one timed observation per method/thread setting. Speedup here is serial time / parallel time. A speedup below 1 means that run was slower than serial. These individual measurements are observations, not precise performance estimates.
+
+EC2
+Mode       Threads   Time (s)      Speedup    Result                Correct
+serial       1      0.003602898    1.0000   3.14159265359          YES
+race         1      0.007726871        --   3.14159265359          YES
+critical     1      0.084561688    0.0426   3.14159265359          YES
+atomic       1      0.030985528    0.1163   3.14159265359          YES
+race         2      0.006905952        --   3.14159265359          YES
+critical     2      0.042945645    0.0839   3.1415926535899        YES
+atomic       2      0.016590659    0.2172   3.14159265359          YES
+race         4      0.006778175        --   3.14159265359          YES
+critical     4      0.042881209    0.0840   3.14159265359          YES
+atomic       4      0.016367660    0.2201   3.14159265359          YES
+race         8      0.007258350        --   3.1415926535901        YES
+critical     8      0.043390074    0.0830   3.1415926535899        YES
+atomic       8      0.016158707    0.2230   3.1415926535901        YES
+race        16      0.008465225        --   3.14159265359          YES
+critical    16      0.042837416    0.0841   3.1415926535899        YES
+atomic      16      0.022611647    0.1593   3.1415926535899        YES
+
+Ubuntu
+Mode       Threads   Time (s)      Speedup    Result                Correct
+serial       1      0.002687511    1.0000   3.14159265359          YES
+race         1      0.003188824        --   3.14159265359          YES
+critical     1      0.011573314    0.2322   3.14159265359          YES
+atomic       1      0.009105288    0.2952   3.14159265359          YES
+race         2      0.005624023        --   2.5919243456249        NO
+critical     2      0.034664197    0.0775   3.14159265359          YES
+atomic       2      0.027856121    0.0965   3.14159265359          YES
+race         4      0.002823058        --   0.62383874473691       NO
+critical     4      0.036494066    0.0736   3.1415926535899        YES
+atomic       4      0.031543641    0.0852   3.14159265359          YES
+race         8      0.011854776        --   0.73870171628291       NO
+critical     8      0.048691536    0.0552   3.14159265359          YES
+atomic       8      0.039518911    0.0680   3.14159265359          YES
+race        16      0.003863790        --   0.57007406477628       NO
+critical    16      0.053237459    0.0505   3.14159265359          YES
+atomic      16      0.057731867    0.0466   3.14159265359          YES

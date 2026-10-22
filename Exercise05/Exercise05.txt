@@ -1,0 +1,85 @@
+Lab 4 - Exercise 5
+Student ID: IT24101516
+
+Implementation notes
+I implemented all three summation patterns for r=1 to 100,000. In the image, B uses i in the loop condition while declaring r, and C places braces between parallel for and its loop. Those syntax problems are corrected. All sums use long long because the expected result, 5,000,050,000, is too large for a 32-bit int. An int would overflow even if the synchronization were correct.
+A performs an atomic update for each iteration. B keeps a local sum inside each thread and performs one atomic merge per thread. C uses OpenMP reduction to create private sums and combine them. The reduction is written with an explicit parallel region and an omp for so the actual team size can be recorded; it has the same worksharing and reduction behavior as the combined form.
+
+How many times do the commented statements run?
+A: the position inside the for loop is reached 100,000 times in total.
+B: the local_sum initialization position is reached T times, the loop-body position 100,000 times, and the merge position T times, where T is the actual number of threads.
+C: a statement placed in the loop body is reached 100,000 times in total.
+The program counts these positions with private/reduction counters rather than printing thousands of lines. Printing is outside the timed sections, and every run checks both the sum and total loop visits.
+
+Why B and C can be faster
+A synchronizes 100,000 shared updates. B does most additions privately and synchronizes only T merges. C lets the OpenMP runtime combine private totals. This removes most of the shared-counter contention. It does not guarantee that adding threads helps such a short loop: team startup and synchronization can dominate, especially on the one-CPU EC2 instance.
+
+How to run
+gcc -std=c11 -O2 -Wall -Wextra -fopenmp Exercise05.c -lm -o ex05
+export OMP_NUM_THREADS=4
+export OMP_DYNAMIC=FALSE OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=0 OMP_PROC_BIND=FALSE
+./ex05 A
+./ex05 B
+./ex05 C
+Repeat with 1,2,4,8,16 threads. Each invocation prints ten measurements and the verified counts.
+
+Test setup
+Measurements were taken on 22 October 2026 in two Linux environments:
+- EC2: Amazon Linux 2023, GCC 11.5.0, one Intel Xeon E5-2686 v4 CPU available (one core, one hardware thread).
+- Ubuntu: local Ubuntu 24.04 under WSL2, GCC 13.3.0, 16 logical CPUs available on an Intel Core i7-13620H. WSL reports eight virtual cores with two threads each; this is the guest topology.
+The second environment is local Linux, not a second EC2 configuration. A larger EC2 instance was not available, so that exact part of the lab was not measured.
+
+All programs were compiled with -std=c11 -O2 -Wall -Wextra -fopenmp and linked with -lm. OMP_DYNAMIC=FALSE, OMP_PROC_BIND=FALSE, OMP_WAIT_POLICY=PASSIVE and GOMP_SPINCOUNT=0 were used on both hosts. Passive waiting avoids wasting the only EC2 CPU on waiting threads. Thread counts above the available logical CPUs are oversubscribed.
+Times use omp_get_wtime() and are in seconds. The lab sheet calls them milliseconds, but the function returns seconds. Result printing and the reference calculation are outside the timed section. Timings include starting the OpenMP team and its synchronization.
+
+EC2: mean of all ten runs (seconds)
+Threads      A              B              C            B inits/merges    Loop visits
+  1       0.000715522    0.000083032    0.000040277       1/1              100000
+  2       0.000720300    0.000051139    0.000053594       2/2              100000
+  4       0.000746010    0.000069710    0.000070891       4/4              100000
+  8       0.000872192    0.000103977    0.000201333       8/8              100000
+ 16       0.000884552    0.000258473    0.000172100       16/16              100000
+
+All ten raw samples, in seconds
+A, 1 threads: 0.000590963, 0.000573936, 0.001433387, 0.000583333, 0.000573670, 0.000982229, 0.000579088, 0.000575972, 0.000581189, 0.000681454
+B, 1 threads: 0.000044158, 0.000039856, 0.000041142, 0.000039505, 0.000039623, 0.000042567, 0.000039541, 0.000039481, 0.000464620, 0.000039823
+C, 1 threads: 0.000042449, 0.000040203, 0.000040946, 0.000039402, 0.000039547, 0.000040932, 0.000039506, 0.000039527, 0.000040713, 0.000039548
+A, 2 threads: 0.000637371, 0.000582969, 0.001480305, 0.000582583, 0.000973013, 0.000582350, 0.000587707, 0.000606137, 0.000588432, 0.000582137
+B, 2 threads: 0.000084640, 0.000048680, 0.000048304, 0.000048025, 0.000046190, 0.000048331, 0.000046097, 0.000048339, 0.000046191, 0.000046594
+C, 2 threads: 0.000086956, 0.000048849, 0.000048327, 0.000048216, 0.000048118, 0.000048160, 0.000048531, 0.000062245, 0.000048407, 0.000048134
+A, 4 threads: 0.000705334, 0.000596183, 0.001488740, 0.000595846, 0.001081172, 0.000596506, 0.000603058, 0.000594787, 0.000604173, 0.000594302
+B, 4 threads: 0.000144506, 0.000062767, 0.000061107, 0.000060975, 0.000060870, 0.000061198, 0.000061457, 0.000060767, 0.000063090, 0.000060366
+C, 4 threads: 0.000141769, 0.000061810, 0.000061423, 0.000061420, 0.000061134, 0.000061073, 0.000061178, 0.000061070, 0.000062301, 0.000075728
+A, 8 threads: 0.001701517, 0.000713383, 0.001009238, 0.000616510, 0.000637966, 0.000630900, 0.000626633, 0.001534421, 0.000630577, 0.000620777
+B, 8 threads: 0.000253691, 0.000089230, 0.000087241, 0.000087166, 0.000086714, 0.000087045, 0.000087049, 0.000087143, 0.000086911, 0.000087575
+C, 8 threads: 0.000244177, 0.000088205, 0.000160296, 0.000088269, 0.000087347, 0.000087220, 0.000993848, 0.000085840, 0.000087806, 0.000090317
+A, 16 threads: 0.001367606, 0.000693378, 0.000667503, 0.000702149, 0.001120749, 0.000697250, 0.001117549, 0.001075639, 0.000730649, 0.000673051
+B, 16 threads: 0.000913196, 0.000142273, 0.000139431, 0.000138982, 0.000138936, 0.000554778, 0.000139504, 0.000139184, 0.000139102, 0.000139343
+C, 16 threads: 0.000437914, 0.000150269, 0.000153464, 0.000140257, 0.000139939, 0.000139758, 0.000139558, 0.000140362, 0.000139611, 0.000139864
+
+Ubuntu: mean of all ten runs (seconds)
+Threads      A              B              C            B inits/merges    Loop visits
+  1       0.000406430    0.000023409    0.000024563       1/1              100000
+  2       0.002053486    0.000077049    0.000077810       2/2              100000
+  4       0.001115181    0.000125953    0.000137533       4/4              100000
+  8       0.002870392    0.000256705    0.000384891       8/8              100000
+ 16       0.002615977    0.000517214    0.000539019       16/16              100000
+
+All ten raw samples, in seconds
+A, 1 threads: 0.000403411, 0.000441279, 0.000401503, 0.000401321, 0.000401290, 0.000410257, 0.000401389, 0.000401306, 0.000401285, 0.000401259
+B, 1 threads: 0.000024145, 0.000024467, 0.000023213, 0.000023201, 0.000023171, 0.000023156, 0.000023190, 0.000023199, 0.000023165, 0.000023181
+C, 1 threads: 0.000026029, 0.000025509, 0.000024320, 0.000024260, 0.000024269, 0.000024277, 0.000024232, 0.000024235, 0.000024248, 0.000024252
+A, 2 threads: 0.002929887, 0.001863879, 0.001847985, 0.001862607, 0.001815065, 0.001829755, 0.002788373, 0.001876326, 0.001844598, 0.001876388
+B, 2 threads: 0.000142005, 0.000075521, 0.000090406, 0.000092484, 0.000061668, 0.000061242, 0.000060760, 0.000060540, 0.000061039, 0.000064829
+C, 2 threads: 0.000133768, 0.000133169, 0.000061345, 0.000077544, 0.000075436, 0.000059913, 0.000059819, 0.000058920, 0.000058984, 0.000059205
+A, 4 threads: 0.001255702, 0.001104287, 0.001153921, 0.001129596, 0.001074307, 0.001096914, 0.001055530, 0.001112460, 0.001063736, 0.001105362
+B, 4 threads: 0.000221244, 0.000112875, 0.000116499, 0.000118087, 0.000117979, 0.000115611, 0.000116508, 0.000115758, 0.000112319, 0.000112654
+C, 4 threads: 0.000248373, 0.000143701, 0.000130737, 0.000115668, 0.000116609, 0.000116239, 0.000116402, 0.000115648, 0.000153529, 0.000118427
+A, 8 threads: 0.002503386, 0.002298786, 0.003206217, 0.003152461, 0.003402539, 0.003049555, 0.003057989, 0.002610603, 0.002810003, 0.002612378
+B, 8 threads: 0.000481082, 0.000265454, 0.000226662, 0.000226107, 0.000225593, 0.000225053, 0.000234580, 0.000225367, 0.000225742, 0.000231413
+C, 8 threads: 0.000642895, 0.000347736, 0.000329516, 0.000327184, 0.000594964, 0.000331728, 0.000340623, 0.000329560, 0.000337518, 0.000267187
+A, 16 threads: 0.004786503, 0.002820370, 0.002509523, 0.002462455, 0.002332613, 0.002287004, 0.002194127, 0.002194422, 0.002253250, 0.002319500
+B, 16 threads: 0.000930219, 0.000481956, 0.000480726, 0.000464509, 0.000459937, 0.000463975, 0.000472346, 0.000485415, 0.000472162, 0.000460893
+C, 16 threads: 0.000909976, 0.000502236, 0.000463479, 0.000485357, 0.000657321, 0.000493767, 0.000469093, 0.000466347, 0.000474201, 0.000468412
+
+All 300 runs across both hosts returned 5,000,050,000 and 100,000 loop visits. B also recorded exactly T local initializations and T merges in every run.

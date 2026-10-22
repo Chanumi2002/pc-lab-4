@@ -1,0 +1,70 @@
+Lab 4 - Exercise 2
+Student ID: IT24101516
+
+Aim and approach
+The expression in the question is S = sum(i - i*i + sqrt(2*(i+1))) for i=1 to 10,000,000. The x in the image is interpreted as multiplication.
+The serial program provides the reference. The parallel variants distribute the terms with an OpenMP for loop and protect the shared total with either critical or atomic. The race mode leaves the update unprotected to show the problem. Products are evaluated as double, so i*i does not overflow a 32-bit integer.
+The synchronized answers were close to -3.33333333303516e20 on both hosts. For a total this large, floating-point addition order changes the final low-order digits. I used a relative tolerance of 1e-10 against the serial sum rather than requiring identical printed digits.
+
+What the timings show
+The critical and atomic versions passed the check at every thread count. Protecting every term creates a shared update bottleneck, so additional threads do not guarantee a shorter run. The one-CPU EC2 instance also has no extra CPU capacity at higher thread counts. The local machine has more CPUs, but contention on the same total is still present. The slide's assumption of 1 ms per term is an illustrative estimate; these are measured execution times, with no artificial delay added.
+
+How to run
+gcc -std=c11 -O2 -Wall -Wextra -fopenmp Exercise02.c -lm -o ex02
+export OMP_NUM_THREADS=4
+export OMP_DYNAMIC=FALSE OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=0 OMP_PROC_BIND=FALSE
+./ex02 serial
+./ex02 race
+./ex02 critical
+./ex02 atomic
+Repeat the parallel modes with 1,2,4,8,16 threads.
+
+Test setup
+Measurements were taken on 22 October 2026 in two Linux environments:
+- EC2: Amazon Linux 2023, GCC 11.5.0, one Intel Xeon E5-2686 v4 CPU available (one core, one hardware thread).
+- Ubuntu: local Ubuntu 24.04 under WSL2, GCC 13.3.0, 16 logical CPUs available on an Intel Core i7-13620H. WSL reports eight virtual cores with two threads each; this is the guest topology.
+The second environment is local Linux, not a second EC2 configuration. A larger EC2 instance was not available, so that exact part of the lab was not measured.
+
+All programs were compiled with -std=c11 -O2 -Wall -Wextra -fopenmp and linked with -lm. OMP_DYNAMIC=FALSE, OMP_PROC_BIND=FALSE, OMP_WAIT_POLICY=PASSIVE and GOMP_SPINCOUNT=0 were used on both hosts. Passive waiting avoids wasting the only EC2 CPU on waiting threads. Thread counts above the available logical CPUs are oversubscribed.
+Times use omp_get_wtime() and are in seconds. The lab sheet calls them milliseconds, but the function returns seconds. Result printing and the reference calculation are outside the timed section. Timings include starting the OpenMP team and its synchronization.
+
+Measured results
+Exercises 1-3 use one timed observation per method/thread setting. Speedup here is serial time / parallel time. A speedup below 1 means that run was slower than serial. These individual measurements are observations, not precise performance estimates.
+
+EC2
+Mode       Threads   Time (s)      Speedup    Result                Correct
+serial       1      0.022159497    1.0000   -3.3333333330352e+20   YES
+race         1      0.067955146        --   -3.3333333330352e+20   YES
+critical     1      0.183570965    0.1207   -3.3333333330352e+20   YES
+atomic       1      0.212973073    0.1040   -3.3333333330352e+20   YES
+race         2      0.067970053        --   -3.3333333330352e+20   YES
+critical     2      0.174762718    0.1268   -3.3333333330352e+20   YES
+atomic       2      0.157655531    0.1406   -3.3333333330352e+20   YES
+race         4      0.067334711        --   -3.3333333330352e+20   YES
+critical     4      0.174273099    0.1272   -3.3333333330352e+20   YES
+atomic       4      0.157105094    0.1410   -3.3333333330352e+20   YES
+race         8      0.068796064        --   -3.3333333330351e+20   YES
+critical     8      0.175461876    0.1263   -3.3333333330352e+20   YES
+atomic       8      0.157132710    0.1410   -3.3333333330352e+20   YES
+race        16      0.068439698        --   -3.3333333330352e+20   YES
+critical    16      0.174681008    0.1269   -3.3333333330352e+20   YES
+atomic      16      0.156865570    0.1413   -3.3333333330352e+20   YES
+
+Ubuntu
+Mode       Threads   Time (s)      Speedup    Result                Correct
+serial       1      0.013555662    1.0000   -3.3333333330352e+20   YES
+race         1      0.031842005        --   -3.3333333330352e+20   YES
+critical     1      0.114391859    0.1185   -3.3333333330352e+20   YES
+atomic       1      0.106725596    0.1270   -3.3333333330352e+20   YES
+race         2      0.068772701        --   -2.1576201093724e+20   NO
+critical     2      0.408603065    0.0332   -3.3333333330352e+20   YES
+atomic       2      0.241827330    0.0561   -3.3333333330352e+20   YES
+race         4      0.075532677        --   -1.2224351114746e+20   NO
+critical     4      0.357495182    0.0379   -3.3333333330351e+20   YES
+atomic       4      0.326865724    0.0415   -3.3333333330351e+20   YES
+race         8      0.075605727        --   -1.2303417645226e+20   NO
+critical     8      0.445954623    0.0304   -3.3333333330351e+20   YES
+atomic       8      0.319615835    0.0424   -3.3333333330351e+20   YES
+race        16      0.102484662        --   -8.7741865485681e+19   NO
+critical    16      0.447125936    0.0303   -3.3333333330352e+20   YES
+atomic      16      0.605043074    0.0224   -3.3333333330352e+20   YES

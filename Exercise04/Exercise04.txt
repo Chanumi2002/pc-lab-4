@@ -1,0 +1,109 @@
+Lab 4 - Exercise 4
+Student ID: IT24101516
+
+Aim and approach
+This version uses private(x,local_sum), shared(sum,actual,atomic_mode) and firstprivate(step,n). Each thread accumulates its own subtotal. It then adds that subtotal to the shared total once, using either critical or atomic. This keeps the shared result safe while avoiding a synchronized update for every interval.
+I used 1,000,000 intervals. For each method/thread setting, the program runs ten times. Runs 1-3 are excluded and the arithmetic mean of runs 4-10 is reported. The thread counts are 1,4,8,12,16,20,24. OpenMP's runtime schedule reads OMP_SCHEDULE. The thread-scaling tests use static scheduling; static, dynamic, guided and auto are then compared with 24 threads. The schedules use their runtime default chunk sizes.
+Speedup is the one-thread parallel mean / the N-thread parallel mean for the same synchronization method. This follows the definition in the question. It is different from the serial baseline speedup used in Exercises 1-3.
+
+How to run
+gcc -std=c11 -O2 -Wall -Wextra -fopenmp Exercise04.c -lm -o ex04
+export OMP_NUM_THREADS=4 OMP_SCHEDULE=static
+export OMP_DYNAMIC=FALSE OMP_WAIT_POLICY=PASSIVE GOMP_SPINCOUNT=0 OMP_PROC_BIND=FALSE
+./ex04 atomic
+./ex04 critical
+Each invocation prints all ten samples. Use export on Linux; the sheet's set command is Windows syntax.
+Repeat for 1,4,8,12,16,20,24 threads. At 24 threads repeat with OMP_SCHEDULE=static, dynamic, guided and auto.
+
+Test setup
+Measurements were taken on 22 October 2026 in two Linux environments:
+- EC2: Amazon Linux 2023, GCC 11.5.0, one Intel Xeon E5-2686 v4 CPU available (one core, one hardware thread).
+- Ubuntu: local Ubuntu 24.04 under WSL2, GCC 13.3.0, 16 logical CPUs available on an Intel Core i7-13620H. WSL reports eight virtual cores with two threads each; this is the guest topology.
+The second environment is local Linux, not a second EC2 configuration. A larger EC2 instance was not available, so that exact part of the lab was not measured.
+
+All programs were compiled with -std=c11 -O2 -Wall -Wextra -fopenmp and linked with -lm. OMP_DYNAMIC=FALSE, OMP_PROC_BIND=FALSE, OMP_WAIT_POLICY=PASSIVE and GOMP_SPINCOUNT=0 were used on both hosts. Passive waiting avoids wasting the only EC2 CPU on waiting threads. Thread counts above the available logical CPUs are oversubscribed.
+Times use omp_get_wtime() and are in seconds. The lab sheet calls them milliseconds, but the function returns seconds. Result printing and the reference calculation are outside the timed section. Timings include starting the OpenMP team and its synchronization.
+
+EC2: means of retained samples (seconds)
+Threads    Critical time   Critical speedup    Atomic time     Atomic speedup
+  1        0.001449379       1.0000          0.001456675       1.0000
+  4        0.001538735       0.9419          0.001541639       0.9449
+  8        0.001625351       0.8917          0.001573206       0.9259
+ 12        0.001654797       0.8759          0.001664609       0.8751
+ 16        0.001622371       0.8934          0.001560699       0.9333
+ 20        0.001724482       0.8405          0.001650650       0.8825
+ 24        0.001747507       0.8294          0.001750484       0.8322
+
+24-thread schedule comparison (mean seconds)
+Schedule    Critical       Atomic
+static     0.001747507    0.001750484
+dynamic    0.024295179    0.024200229
+guided     0.001734982    0.001672075
+auto       0.001872796    0.001743266
+The fastest measured schedule for the atomic version on EC2 was guided. This is an observation from this workload and run, not a guarantee for other programs.
+
+All ten raw samples (seconds; omit the first three when averaging)
+critical, 1 threads, static: 0.001650144, 0.001203390, 0.002088592, 0.001622569, 0.001207126, 0.001206850, 0.001652558, 0.002038128, 0.001204101, 0.001214320
+atomic, 1 threads, static: 0.001623804, 0.001203620, 0.001203978, 0.002105602, 0.001584459, 0.001308392, 0.001197110, 0.001210618, 0.001588209, 0.001202333
+critical, 4 threads, static: 0.002279814, 0.001597364, 0.001230606, 0.001682165, 0.001645323, 0.001644112, 0.001227618, 0.001699938, 0.001642354, 0.001229633
+atomic, 4 threads, static: 0.002244340, 0.001592383, 0.001224912, 0.001266684, 0.002143536, 0.001605629, 0.001224749, 0.001227137, 0.001640266, 0.001683470
+critical, 8 threads, static: 0.001905979, 0.001676364, 0.001257446, 0.001250260, 0.002178012, 0.001643920, 0.001260677, 0.002153814, 0.001255833, 0.001634944
+atomic, 8 threads, static: 0.002364639, 0.001628945, 0.001251871, 0.001256329, 0.001700322, 0.002096316, 0.001312694, 0.001257236, 0.002136431, 0.001253115
+critical, 12 threads, static: 0.002433964, 0.001662634, 0.001290345, 0.001276642, 0.002202350, 0.001663872, 0.001268971, 0.001740397, 0.001719902, 0.001711444
+atomic, 12 threads, static: 0.001981981, 0.001682575, 0.001293093, 0.002246431, 0.001659989, 0.001287857, 0.001274237, 0.002196600, 0.001662731, 0.001324415
+critical, 16 threads, static: 0.002494381, 0.001729831, 0.001316221, 0.001764713, 0.002171932, 0.001296463, 0.001324428, 0.002179245, 0.001320158, 0.001299660
+atomic, 16 threads, static: 0.002038431, 0.001315908, 0.002198091, 0.001295273, 0.001713021, 0.001386925, 0.002229970, 0.001698132, 0.001289255, 0.001312318
+critical, 20 threads, static: 0.002177759, 0.001329245, 0.001803190, 0.001740407, 0.001357180, 0.002229389, 0.001827211, 0.001354747, 0.002220945, 0.001341496
+atomic, 20 threads, static: 0.001726440, 0.002277096, 0.001716362, 0.001323718, 0.001806940, 0.001752459, 0.001340833, 0.002248281, 0.001360845, 0.001721474
+critical, 24 threads, static: 0.002733908, 0.001813869, 0.001343763, 0.002293058, 0.001744926, 0.001346398, 0.001376356, 0.002317687, 0.001777002, 0.001377120
+atomic, 24 threads, static: 0.002209222, 0.001427642, 0.002213809, 0.001793095, 0.001337341, 0.002276650, 0.001356858, 0.001755477, 0.001473007, 0.002260957
+critical, 24 threads, dynamic: 0.024473580, 0.024082932, 0.024918375, 0.024379886, 0.023975195, 0.024402912, 0.024031981, 0.024922241, 0.024341429, 0.024012610
+atomic, 24 threads, dynamic: 0.025491534, 0.024388703, 0.024031750, 0.023958144, 0.024819649, 0.023920700, 0.024400107, 0.024383435, 0.023961448, 0.023958118
+critical, 24 threads, guided: 0.002268797, 0.001359029, 0.002238249, 0.001359251, 0.001370215, 0.002262487, 0.001749557, 0.001359758, 0.002300399, 0.001743204
+atomic, 24 threads, guided: 0.002738545, 0.001368495, 0.001846062, 0.001358003, 0.002227169, 0.001358070, 0.001361072, 0.002271932, 0.001765442, 0.001362839
+critical, 24 threads, auto: 0.002212581, 0.001363718, 0.001366367, 0.002352992, 0.001747083, 0.001370592, 0.001805464, 0.002247502, 0.001358138, 0.002227802
+atomic, 24 threads, auto: 0.001834698, 0.002245624, 0.001758803, 0.001474814, 0.001337489, 0.002269425, 0.001746930, 0.001378345, 0.002245164, 0.001750698
+
+Ubuntu: means of retained samples (seconds)
+Threads    Critical time   Critical speedup    Atomic time     Atomic speedup
+  1        0.000923144       1.0000          0.000959200       1.0000
+  4        0.000390244       2.3656          0.000458246       2.0932
+  8        0.000715249       1.2907          0.000647265       1.4819
+ 12        0.000620725       1.4872          0.000607154       1.5798
+ 16        0.000663757       1.3908          0.000669152       1.4335
+ 20        0.000762663       1.2104          0.000705107       1.3604
+ 24        0.000880020       1.0490          0.000897352       1.0689
+
+24-thread schedule comparison (mean seconds)
+Schedule    Critical       Atomic
+static     0.000880020    0.000897352
+dynamic    0.017111861    0.018139400
+guided     0.000807355    0.000797973
+auto       0.000874756    0.000868099
+The fastest measured schedule for the atomic version on Ubuntu was guided. This is an observation from this workload and run, not a guarantee for other programs.
+
+All ten raw samples (seconds; omit the first three when averaging)
+critical, 1 threads, static: 0.000970538, 0.000916509, 0.000924731, 0.000923799, 0.000920967, 0.000922619, 0.000918016, 0.000921254, 0.000939114, 0.000916241
+atomic, 1 threads, static: 0.001643850, 0.000938129, 0.001067581, 0.000975253, 0.000967159, 0.000946069, 0.001002078, 0.000936130, 0.000951170, 0.000936538
+critical, 4 threads, static: 0.000557633, 0.000401369, 0.000355629, 0.000473271, 0.000361337, 0.000397736, 0.000363199, 0.000417852, 0.000368287, 0.000350029
+atomic, 4 threads, static: 0.000618959, 0.000788370, 0.001479063, 0.000960978, 0.000436085, 0.000348470, 0.000375978, 0.000376451, 0.000352084, 0.000357679
+critical, 8 threads, static: 0.000935819, 0.000668272, 0.000629678, 0.000708326, 0.000664878, 0.000669950, 0.000932102, 0.000651520, 0.000628125, 0.000751843
+atomic, 8 threads, static: 0.000956402, 0.000744660, 0.000652094, 0.000571213, 0.000618743, 0.000660845, 0.000664344, 0.000626731, 0.000655138, 0.000733839
+critical, 12 threads, static: 0.001671484, 0.000636012, 0.000590748, 0.000639704, 0.000586111, 0.000600240, 0.000626445, 0.000633253, 0.000640305, 0.000619019
+atomic, 12 threads, static: 0.000956095, 0.000647041, 0.000572753, 0.000611222, 0.000622896, 0.000622710, 0.000549049, 0.000592432, 0.000652564, 0.000599202
+critical, 16 threads, static: 0.001053182, 0.000699443, 0.000653457, 0.000653490, 0.000662427, 0.000595598, 0.000646307, 0.000746346, 0.000629912, 0.000712221
+atomic, 16 threads, static: 0.001065783, 0.000722553, 0.000634467, 0.000624173, 0.000653003, 0.000620283, 0.000790632, 0.000655138, 0.000655480, 0.000685357
+critical, 20 threads, static: 0.001437656, 0.000834220, 0.000721412, 0.000724816, 0.000699211, 0.000806274, 0.000815237, 0.000787222, 0.000751339, 0.000754543
+atomic, 20 threads, static: 0.001292676, 0.000674990, 0.001029288, 0.000643881, 0.000669260, 0.000725129, 0.000759447, 0.000712539, 0.000645583, 0.000779912
+critical, 24 threads, static: 0.001512420, 0.000888719, 0.000760245, 0.000743580, 0.000942430, 0.000854350, 0.000949847, 0.000904362, 0.000901637, 0.000863937
+atomic, 24 threads, static: 0.001683120, 0.000898822, 0.000850471, 0.000872400, 0.000896322, 0.000924010, 0.000872987, 0.000911234, 0.000912007, 0.000892501
+critical, 24 threads, dynamic: 0.027891841, 0.019127016, 0.017769197, 0.017957541, 0.017579980, 0.016464489, 0.017268762, 0.016386748, 0.016663795, 0.017461711
+atomic, 24 threads, dynamic: 0.018116723, 0.017341209, 0.017453390, 0.017376322, 0.017355877, 0.017461442, 0.017275111, 0.018907107, 0.019878282, 0.018721659
+critical, 24 threads, guided: 0.001328149, 0.000831598, 0.000774442, 0.000800956, 0.000735056, 0.000782338, 0.000726356, 0.000880782, 0.000966165, 0.000759831
+atomic, 24 threads, guided: 0.001281098, 0.000566025, 0.000836067, 0.000823959, 0.000773514, 0.000845850, 0.000747087, 0.000758675, 0.000824452, 0.000812273
+critical, 24 threads, auto: 0.001575226, 0.000798911, 0.000825032, 0.000980579, 0.000769612, 0.000958479, 0.000982055, 0.000797580, 0.000780995, 0.000853989
+atomic, 24 threads, auto: 0.001467691, 0.000952992, 0.000785570, 0.001034983, 0.000736609, 0.000773527, 0.000922691, 0.000936295, 0.000896033, 0.000776556
+
+Discussion
+The per-thread subtotal reduces the number of shared updates from 1,000,000 to the actual team size. This addresses the main bottleneck in Exercise 1. With only one available EC2 CPU, extra threads share the same execution capacity and can add overhead. Local Ubuntu has 16 logical CPUs, so 20 and 24 threads also exceed its available CPU count. Scheduling overhead matters because the loop iterations have almost equal cost. Dynamic scheduling with its small default chunks can spend more time assigning work than static scheduling. Short runs are also sensitive to system activity and CPU clock changes.
+All 400 Exercise 4 runs (200 on each host) passed the pi check. The two required graphs are Threads_vs_Time.png and Threads_vs_Speedup.png. They show both synchronization methods on both measured Linux environments. No second-EC2 measurement is claimed.
